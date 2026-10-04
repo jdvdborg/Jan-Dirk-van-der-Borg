@@ -1,0 +1,148 @@
+# Woon-werkverkeer: reistijd/file, bus 436 en vertrekadvies.
+#
+# Vervang vóór gebruik:
+#   TPC_HIER                       -> TimingPointCode van jouw bushalte (zie README)
+#   sensor.woon_werk / werk_woon   -> entiteiten van de Waze-reistijd-integratie
+#   notify.mobile_app_JOUW_TELEFOON -> jouw companion-app notify-actie
+
+input_number:
+  woonwerk_normale_reistijd:
+    name: Normale reistijd woon-werk
+    min: 5
+    max: 120
+    step: 1
+    unit_of_measurement: min
+    icon: mdi:timer-outline
+
+  woonwerk_vertraging_drempel:
+    name: Melding bij vertraging vanaf
+    min: 0
+    max: 60
+    step: 1
+    unit_of_measurement: min
+    icon: mdi:car-clock
+
+input_datetime:
+  woonwerk_gewenste_aankomst:
+    name: Gewenste aankomst werk
+    has_date: false
+    has_time: true
+
+# Actuele vertrektijden via OVapi (onofficiële, gratis open-data API van de
+# Nederlandse KV78-feed). Eén halte = één TimingPointCode.
+rest:
+  - resource: "http://v0.ovapi.nl/tpc/TPC_HIER"
+    scan_interval: 60
+    headers:
+      User-Agent: HomeAssistant
+    sensor:
+      - name: OVapi halte
+        unique_id: ovapi_halte_bus_436
+        value_template: "{{ (value_json.values() | first).Stop.TimingPointName }}"
+        json_attributes_path: "$.*"
+        json_attributes:
+          - Passes
+
+template:
+  - sensor:
+      - name: Bus 436 vertrekken
+        unique_id: bus_436_vertrekken
+        icon: mdi:bus-clock
+        # Status = haltenaam; de ritten zelf staan in attribuut 'vertrekken'.
+        state: "{{ states('sensor.ovapi_halte') }}"
+        attributes:
+          vertrekken: >
+            {% set passes = (state_attr('sensor.ovapi_halte', 'Passes') or {}).values()
+               | selectattr('LinePublicNumber', 'eq', '436')
+               | rejectattr('TripStopStatus', 'in', ['PASSED', 'ARRIVED'])
+               | sort(attribute='ExpectedDepartureTime') | list %}
+            {% set tz = now().isoformat()[-6:] %}
+            {% set ns = namespace(v=[]) %}
+            {% for p in passes[:5] %}
+              {% set verwacht = as_datetime(p.ExpectedDepartureTime ~ tz) %}
+              {% set gepland = as_datetime(p.TargetDepartureTime ~ tz) %}
+              {% set ns.v = ns.v + [{
+                'tijd': gepland.strftime('%H:%M'),
+                'verwacht': verwacht.isoformat(),
+                'vertraging': ((verwacht - gepland).total_seconds() // 60) | int,
+                'bestemming': p.DestinationName50,
+                'vervalt': p.TripStopStatus == 'CANCEL'
+              }] %}
+            {% endfor %}
+            {{ ns.v }}
+
+      - name: Bus 436 volgende vertrek
+        unique_id: bus_436_volgende_vertrek
+        device_class: timestamp
+        icon: mdi:bus
+        state: >
+          {% set rit = state_attr('sensor.bus_436_vertrekken', 'vertrekken')
+             | default([], true) | rejectattr('vervalt') | first %}
+          {{ rit.verwacht if rit is defined else none }}
+        attributes:
+          vertraging: >
+            {% set rit = state_attr('sensor.bus_436_vertrekken', 'vertrekken')
+               | default([], true) | rejectattr('vervalt') | first %}
+            {{ rit.vertraging if rit is defined else none }}
+
+      - name: Woon-werk vertraging
+        unique_id: woon_werk_vertraging
+        unit_of_measurement: min
+        icon: mdi:car-clock
+        availability: "{{ has_value('sensor.woon_werk') }}"
+        state: >
+          {{ [ (states('sensor.woon_werk') | float(0)
+                - states('input_number.woonwerk_normale_reistijd') | float(0)) | round(0), 0 ] | max }}
+
+      - name: Werk-woon vertraging
+        unique_id: werk_woon_vertraging
+        unit_of_measurement: min
+        icon: mdi:car-clock
+        availability: "{{ has_value('sensor.werk_woon') }}"
+        state: >
+          {{ [ (states('sensor.werk_woon') | float(0)
+                - states('input_number.woonwerk_normale_reistijd') | float(0)) | round(0), 0 ] | max }}
+
+      - name: Vertrekadvies auto
+        unique_id: vertrekadvies_auto
+        device_class: timestamp
+        icon: mdi:car-arrow-right
+        availability: "{{ has_value('sensor.woon_werk') }}"
+        # Gewenste aankomst min actuele reistijd min 5 minuten marge.
+        state: >
+          {{ (today_at(states('input_datetime.woonwerk_gewenste_aankomst'))
+              - timedelta(minutes=states('sensor.woon_werk') | float(0) + 5)).isoformat() }}
+
+automation:
+  - id: woonwerk_file_melding
+    alias: Woon-werk – melding bij file
+    description: Pusht op werkdagen 15 minuten voor het vertrekadvies als de vertraging boven de drempel ligt.
+    triggers:
+      - trigger: time
+        at:
+          entity_id: sensor.vertrekadvies_auto
+          offset: "-00:15:00"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.workday_sensor
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ states('sensor.woon_werk_vertraging') | float(0)
+             >= states('input_number.woonwerk_vertraging_drempel') | float(10) }}
+    actions:
+      - action: notify.mobile_app_JOUW_TELEFOON
+        data:
+          title: "File op je route naar werk"
+          message: >
+            {{ states('sensor.woon_werk_vertraging') }} min vertraging
+            (reistijd {{ states('sensor.woon_werk') }} min via {{ state_attr('sensor.woon_werk', 'route') }}).
+            Vertrek uiterlijk {{ as_timestamp(states('sensor.vertrekadvies_auto')) | timestamp_custom('%H:%M') }}.
+            Bus 436: {{ as_timestamp(states('sensor.bus_436_volgende_vertrek')) | timestamp_custom('%H:%M') if has_value('sensor.bus_436_volgende_vertrek') else 'geen info' }}.
+
+# De ruwe OVapi-data is groot; niet in de database bewaren.
+recorder:
+  exclude:
+    entities:
+      - sensor.ovapi_halte
+      - sensor.bus_436_vertrekken

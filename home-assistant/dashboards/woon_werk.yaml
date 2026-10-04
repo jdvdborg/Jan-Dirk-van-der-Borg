@@ -1,0 +1,139 @@
+# Dashboard "Onderweg" – woon-werkverkeer, bus 436 en weer.
+# Plakken via: Instellingen > Dashboards > (nieuw dashboard) > ⋮ > Raw configuration editor.
+title: Onderweg
+views:
+  - title: Onderweg
+    path: onderweg
+    icon: mdi:car-clock
+    type: sections
+    max_columns: 3
+    sections:
+      # ---------- Auto / file ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Auto
+            icon: mdi:car
+          - type: tile
+            entity: sensor.vertrekadvies_auto
+            name: Vertrek uiterlijk
+            grid_options: { columns: 12 }
+          - type: tile
+            entity: sensor.woon_werk
+            name: Naar werk
+          - type: tile
+            entity: sensor.woon_werk_vertraging
+            name: Vertraging
+            color: red
+          - type: tile
+            entity: sensor.werk_woon
+            name: Naar huis
+          - type: tile
+            entity: sensor.werk_woon_vertraging
+            name: Vertraging
+            color: red
+          - type: markdown
+            content: |
+              **Route heen:** {{ state_attr('sensor.woon_werk', 'route') or '–' }}<br>
+              **Route terug:** {{ state_attr('sensor.werk_woon', 'route') or '–' }}
+          - type: history-graph
+            title: Reistijd vandaag
+            hours_to_show: 12
+            entities:
+              - entity: sensor.woon_werk
+                name: Heen
+              - entity: sensor.werk_woon
+                name: Terug
+          - type: entities
+            title: Instellingen
+            state_color: false
+            entities:
+              - input_datetime.woonwerk_gewenste_aankomst
+              - input_number.woonwerk_normale_reistijd
+              - input_number.woonwerk_vertraging_drempel
+
+      # ---------- Bus 436 ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Bus 436
+            icon: mdi:bus
+            badges:
+              - type: entity
+                entity: sensor.ovapi_halte
+                show_state: true
+                show_icon: false
+          - type: tile
+            entity: sensor.bus_436_volgende_vertrek
+            name: Volgende bus
+            grid_options: { columns: 12 }
+          - type: markdown
+            content: |
+              {% set ritten = state_attr('sensor.bus_436_vertrekken', 'vertrekken') or [] %}
+              {% if ritten %}
+              | Gepland | Vertraging | Richting |
+              |:--|:--|:--|
+              {% for r in ritten -%}
+              | {{ '~~' ~ r.tijd ~ '~~' if r.vervalt else r.tijd }} | {{ 'vervalt' if r.vervalt else ('+' ~ r.vertraging ~ ' min' if r.vertraging > 0 else 'op tijd') }} | {{ r.bestemming }} |
+              {% endfor %}
+              {% else %}
+              Geen vertrekken bekend.
+              {% endif %}
+
+      # ---------- Weer ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Weer
+            icon: mdi:weather-partly-cloudy
+          - type: weather-forecast
+            entity: weather.buienradar
+            forecast_type: hourly
+            show_current: true
+            show_forecast: true
+          - type: tile
+            entity: sensor.buienradar_wind_speed
+            name: Wind
+          - type: tile
+            entity: sensor.buienradar_wind_gust
+            name: Windstoten
+          - type: tile
+            entity: sensor.buienradar_wind_direction
+            name: Windrichting
+          - type: tile
+            entity: sensor.buienradar_wind_force
+            name: Beaufort
+          - type: tile
+            entity: sensor.buienradar_precipitation
+            name: Regen nu
+            color: blue
+          - type: tile
+            entity: sensor.buienradar_precipitation_forecast_total
+            name: Regen komende 2 uur
+            color: blue
+          - type: picture-entity
+            entity: camera.buienradar
+            show_name: false
+            show_state: false
+
+      # ---------- Zon ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Zon
+            icon: mdi:white-balance-sunny
+          - type: tile
+            entity: sensor.sun_next_rising
+            name: Zonsopkomst
+            color: amber
+          - type: tile
+            entity: sensor.sun_next_setting
+            name: Zonsondergang
+            color: deep-orange
+          - type: tile
+            entity: sensor.buienradar_irradiance
+            name: Zonkracht
+            color: amber
+          - type: tile
+            entity: sun.sun
+            name: Zon nu

@@ -18,8 +18,8 @@ Dashboard voor woon-werkverkeer: file/reistijd, vertrektijden bus 436, weer, win
 
 2. **Integraties toevoegen** (Instellingen → Apparaten & diensten → Integratie toevoegen):
    - **Waze Travel Time** – twee keer:
-     - naam `Woon werk`, van `zone.home` naar je werkadres → `sensor.woon_werk`
-     - naam `Werk woon`, andersom → `sensor.werk_woon`
+     - naam `Woon werk`, herkomst `zone.home`, bestemming `Tobias Asserlaan 1, Bergschenhoek` → `sensor.woon_werk`
+     - naam `Werk woon`, herkomst `Tobias Asserlaan 1, Bergschenhoek`, bestemming `zone.home` → `sensor.werk_woon`
      - regio *EU*, eventueel "vermijd tolwegen/veerponten" naar wens.
    - **Buienradar** – levert `weather.buienradar`, `camera.buienradar` (radarbeeld) en sensoren.
      Zet bij de entiteiten de uitgeschakelde sensoren aan die het dashboard gebruikt:
@@ -33,7 +33,8 @@ Dashboard voor woon-werkverkeer: file/reistijd, vertrektijden bus 436, weer, win
    - Controleer in de browser: `http://v0.ovapi.nl/tpc/<TPC>` moet passages met `"LinePublicNumber": "436"` tonen.
    - Vervang `TPC_HIER` in het package. Wil je ook de terugrit: tweede `rest`-blok met de halte bij je werk.
 
-4. **Notify-actie** vervangen: `notify.mobile_app_JOUW_TELEFOON` → je eigen companion-app (te vinden onder Ontwikkelhulpmiddelen → Acties).
+4. **Notify-actie**: het package gebruikt `notify.mobile_app_iphone_van_jan_dirk` (afgeleid van de telefoonnaam "iPhone van Jan Dirk").
+   Controleer onder Ontwikkelhulpmiddelen → Acties dat deze actie zo heet; zo niet, pas de naam in het package aan.
 
 5. Configuratie controleren en herstarten.
 

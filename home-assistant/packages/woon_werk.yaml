@@ -1,9 +1,10 @@
 # Woon-werkverkeer: reistijd/file, bus 436 en vertrekadvies.
 #
+# Werkadres: Tobias Asserlaan 1, Bergschenhoek (bestemming in de Waze-integratie).
+#
 # Vervang vóór gebruik:
 #   TPC_HIER                       -> TimingPointCode van jouw bushalte (zie README)
 #   sensor.woon_werk / werk_woon   -> entiteiten van de Waze-reistijd-integratie
-#   notify.mobile_app_JOUW_TELEFOON -> jouw companion-app notify-actie
 
 input_number:
   woonwerk_normale_reistijd:
@@ -131,7 +132,7 @@ automation:
           {{ states('sensor.woon_werk_vertraging') | float(0)
              >= states('input_number.woonwerk_vertraging_drempel') | float(10) }}
     actions:
-      - action: notify.mobile_app_JOUW_TELEFOON
+      - action: notify.mobile_app_iphone_van_jan_dirk
         data:
           title: "File op je route naar werk"
           message: >

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaart Goeree-Overflakkee</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2430; --muted: #5b6575;
+    --accent: #1f6feb; --border: #dfe3ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #11151c; --panel: #1a2029; --text: #e6e9ef; --muted: #9aa4b2;
+      --accent: #58a6ff; --border: #2c3440;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { display: flex; height: 100%; }
+  aside { width: 300px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 16px; }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: var(--muted); font-size: .9rem; line-height: 1.4; }
+  h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 6px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li button { width: 100%; text-align: left; background: none; border: 0; color: var(--text);
+    padding: 7px 8px; border-radius: 6px; cursor: pointer; font: inherit; display: flex; gap: 8px; align-items: center; }
+  li button:hover, li button:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); outline: none; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .dot.kern { background: #1f6feb; } .dot.poi { background: #d9480f; }
+  #map { flex: 1; }
+  @media (max-width: 720px) {
+    .app { flex-direction: column; }
+    aside { width: 100%; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>Goeree-Overflakkee</h1>
+    <p class="sub">Eiland in Zuid-Holland tussen Haringvliet, Volkerak en Grevelingen. Klik op een plaats om in te zoomen.</p>
+    <h2>Kernen</h2>
+    <ul id="list-kern"></ul>
+    <h2>Bezienswaardigheden &amp; dammen</h2>
+    <ul id="list-poi"></ul>
+  </aside>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const kernen = [
+  ["Middelharnis", 51.7565, 4.1645, "Hoofdplaats van de gemeente, met haven en raadhuis."],
+  ["Sommelsdijk", 51.7585, 4.1505, "Vergroeid met Middelharnis."],
+  ["Dirksland", 51.7490, 4.1000, "Kern met ziekenhuis Van Weel-Bethesda."],
+  ["Herkingen", 51.7110, 4.0870, "Jachthaven aan het Grevelingenmeer."],
+  ["Melissant", 51.7735, 4.0730, ""],
+  ["Stellendam", 51.8075, 4.0350, "Vissershaven bij de Haringvlietdam."],
+  ["Goedereede", 51.8180, 3.9810, "Historisch stadje met de Oude Toren."],
+  ["Ouddorp", 51.8120, 3.9340, "Badplaats met stranden aan de Noordzee."],
+  ["Stad aan 't Haringvliet", 51.7375, 4.2430, ""],
+  ["Den Bommel", 51.7170, 4.2870, ""],
+  ["Ooltgensplaat", 51.6845, 4.3450, "Vestingstadje met Fort Prins Frederik."],
+  ["Oude-Tonge", 51.6925, 4.2120, ""],
+  ["Nieuwe-Tonge", 51.7120, 4.1640, ""],
+  ["Achthuizen", 51.6900, 4.2730, ""],
+];
+
+const poi = [
+  ["Brouwersdam", 51.7650, 3.8620, "Dam naar Schouwen-Duiveland; populair bij kitesurfers."],
+  ["Haringvlietdam", 51.8330, 4.0400, "Deltawerk met de 'Haringvlietsluizen'."],
+  ["Vuurtoren Westhoofd", 51.8105, 3.8620, "Vuurtoren bij Ouddorp (1950)."],
+  ["Grevelingendam", 51.6720, 4.1000, "Dam richting Bruinisse."],
+  ["Hellegatsplein / Haringvlietbrug", 51.7050, 4.4100, "Knooppunt richting Dordrecht en Rotterdam."],
+  ["Slikken van Flakkee", 51.7000, 4.1200, "Natuurgebied langs het Grevelingenmeer."],
+];
+
+const map = L.map("map", { zoomControl: true }).setView([51.75, 4.12], 11);
+
+const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "&copy; OpenStreetMap-bijdragers"
+}).addTo(map);
+const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, attribution: "Luchtfoto &copy; Esri"
+});
+
+const kernLayer = L.layerGroup().addTo(map);
+const poiLayer = L.layerGroup().addTo(map);
+
+function icon(color) {
+  return L.divIcon({
+    className: "",
+    html: `<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 0 3px rgba(0,0,0,.5)"></div>`,
+    iconSize: [14, 14], iconAnchor: [7, 7], popupAnchor: [0, -8]
+  });
+}
+
+function addPlaces(items, layer, listId, color, cls) {
+  const ul = document.getElementById(listId);
+  items.forEach(([name, lat, lng, info]) => {
+    const m = L.marker([lat, lng], { icon: icon(color), title: name })
+      .bindPopup(`<strong>${name}</strong>${info ? "<br>" + info : ""}`)
+      .addTo(layer);
+    const li = document.createElement("li");
+    li.innerHTML = `<button type="button"><span class="dot ${cls}"></span>${name}</button>`;
+    li.querySelector("button").addEventListener("click", () => {
+      map.flyTo([lat, lng], 14, { duration: 0.8 });
+      m.openPopup();
+    });
+    ul.appendChild(li);
+  });
+}
+addPlaces(kernen, kernLayer, "list-kern", "#1f6feb", "kern");
+addPlaces(poi, poiLayer, "list-poi", "#d9480f", "poi");
+
+const overlays = { "Kernen": kernLayer, "Bezienswaardigheden": poiLayer };
+const layerControl = L.control.layers({ "Kaart": osm, "Luchtfoto": sat }, overlays).addTo(map);
+L.control.scale({ imperial: false }).addTo(map);
+
+// Gemeentegrens ophalen via OpenStreetMap (Nominatim); kaart werkt ook zonder.
+fetch("https://nominatim.openstreetmap.org/search?q=Goeree-Overflakkee&countrycodes=nl&format=geojson&polygon_geojson=1&limit=5")
+  .then(r => r.json())
+  .then(data => {
+    const f = (data.features || []).find(x => /Polygon/.test(x.geometry.type));
+    if (!f) return;
+    const grens = L.geoJSON(f, {
+      style: { color: "#1f6feb", weight: 2, fillColor: "#1f6feb", fillOpacity: 0.06 }
+    }).addTo(map);
+    grens.bringToBack();
+    layerControl.addOverlay(grens, "Gemeentegrens");
+    map.fitBounds(grens.getBounds(), { padding: [10, 10] });
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>
